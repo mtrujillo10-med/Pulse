@@ -13,16 +13,7 @@ const SUBJECTS_BY_SEMESTER = {
   },
 };
 
-const DEFAULT_HABITS = [
-  { id: 1, category: "estudio", label: "Estudio medicina (bloque 1)", duration: 60, icon: "🧬", color: "#4ECDC4" },
-  { id: 2, category: "estudio", label: "Estudio medicina (bloque 2)", duration: 60, icon: "🧬", color: "#4ECDC4" },
-  { id: 3, category: "estudio", label: "Estudio medicina (bloque 3)", duration: 60, icon: "🧬", color: "#4ECDC4" },
-  { id: 4, category: "usmle",   label: "USMLE Step 1 – Practice Qs", duration: 45, icon: "🇺🇸", color: "#FF6B6B" },
-  { id: 5, category: "deporte", label: "Gimnasio / Ejercicio",        duration: 60, icon: "🏋️", color: "#FFD93D" },
-  { id: 6, category: "bienestar", label: "Sin celular (zona estudio)", duration: 120, icon: "📵", color: "#C77DFF" },
-  { id: 7, category: "bienestar", label: "Tiempo personal / Descanso", duration: 30, icon: "🌿", color: "#06D6A0" },
-  { id: 8, category: "rutina",  label: "Sueño suficiente",            duration: 0,  icon: "🌙", color: "#A8DADC" },
-];
+const DEFAULT_HABITS = [];
 
 const CATEGORIES = {
   estudio:   { label: "Estudio",    color: "#4ECDC4" },
