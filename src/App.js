@@ -1,18 +1,5 @@
 import { useState, useEffect } from "react";
 
-// ─── DATA ────────────────────────────────────────────────────────────────────
-
-const SUBJECTS_BY_SEMESTER = {
-  current: {
-    label: "Semestre Actual (hasta julio 2025)",
-    subjects: ["Ginecología & Obstetricia", "Urología", "Dermatología", "USMLE Step 1"],
-  },
-  next: {
-    label: "Próximo Semestre (agosto+)",
-    subjects: ["Pediatría", "Otorrinolaringología", "Oftalmología", "USMLE Step 1"],
-  },
-};
-
 const DEFAULT_HABITS = [];
 
 const CATEGORIES = {
@@ -24,8 +11,6 @@ const CATEGORIES = {
 };
 
 const DAY_NAMES_ES = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-
-// ─── HELPERS ─────────────────────────────────────────────────────────────────
 
 function getToday() {
   return new Date().toISOString().split("T")[0];
@@ -47,33 +32,23 @@ function useLocalStorage(key, initialValue) {
     try {
       const stored = localStorage.getItem(key);
       return stored ? JSON.parse(stored) : initialValue;
-    } catch {
-      return initialValue;
-    }
+    } catch { return initialValue; }
   });
-
   useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(state));
-    } catch {}
+    try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
   }, [key, state]);
-
   return [state, setState];
 }
 
-// ─── CONFETTI ─────────────────────────────────────────────────────────────────
-
 function ConfettiOverlay() {
   const pieces = Array.from({ length: 30 }, (_, i) => ({
-    id: i,
-    left: Math.random() * 100,
-    delay: Math.random() * 1.5,
+    id: i, left: Math.random() * 100, delay: Math.random() * 1.5,
     color: ["#4ECDC4", "#FF6B6B", "#FFD93D", "#06D6A0", "#C77DFF"][i % 5],
     size: 6 + Math.random() * 8,
   }));
   return (
     <div style={S.confettiOverlay}>
-      <div style={S.confettiMsg}>🎉 ¡3 horas de estudio logradas!</div>
+      <div style={S.confettiMsg}>🎉 ¡Meta de estudio lograda!</div>
       {pieces.map((p) => (
         <div key={p.id} style={{
           position: "absolute", left: `${p.left}%`, top: "-10px",
@@ -82,35 +57,40 @@ function ConfettiOverlay() {
           animation: `fall 2s ${p.delay}s linear forwards`,
         }} />
       ))}
-      <style>{`@keyframes fall { to { transform: translateY(100vh) rotate(360deg); opacity: 0; } }`}</style>
+      <style>{"@keyframes fall { to { transform: translateY(100vh) rotate(360deg); opacity: 0; } }"}</style>
     </div>
   );
 }
 
-// ─── MAIN APP ─────────────────────────────────────────────────────────────────
-
 export default function App() {
-  const [view, setView] = useState("today");
-  const [habits, setHabits]         = useLocalStorage("mh_habits", DEFAULT_HABITS);
-  const [completed, setCompleted]   = useLocalStorage("mh_completed", {});
+  const [view, setView]               = useState("today");
+  const [habits, setHabits]           = useLocalStorage("mh_habits", DEFAULT_HABITS);
+  const [completed, setCompleted]     = useLocalStorage("mh_completed", {});
   const [notesByDate, setNotesByDate] = useLocalStorage("mh_notes", {});
+  const [semesters, setSemesters]     = useLocalStorage("mh_semesters", {
+    current: { label: "Semestre Actual", subjects: [] },
+    next:    { label: "Próximo Semestre", subjects: [] },
+  });
+  const [goals, setGoals]             = useLocalStorage("mh_goals", []);
   const [selectedDate, setSelectedDate] = useState(getToday());
   const [semesterView, setSemesterView] = useState("current");
-  const [noteInput, setNoteInput]   = useState("");
+  const [noteInput, setNoteInput]     = useState("");
   const [showAddHabit, setShowAddHabit] = useState(false);
-  const [newHabit, setNewHabit]     = useState({ label: "", category: "estudio", duration: 30, icon: "⭐" });
-  const [confetti, setConfetti]     = useState(false);
-  const [streak, setStreak]         = useState(0);
+  const [newHabit, setNewHabit]       = useState({ label: "", category: "estudio", duration: 30, icon: "⭐" });
+  const [confetti, setConfetti]       = useState(false);
+  const [streak, setStreak]           = useState(0);
+  const [newSubject, setNewSubject]   = useState("");
+  const [newGoal, setNewGoal]         = useState("");
+  const [editingLabel, setEditingLabel] = useState({ current: false, next: false });
+  const [tempLabel, setTempLabel]     = useState({ current: "", next: "" });
 
   const today    = getToday();
   const weekDays = getWeekDays();
 
-  // Load note for selected date
   useEffect(() => {
     setNoteInput(notesByDate[selectedDate] || "");
   }, [selectedDate, notesByDate]);
 
-  // Calculate streak
   useEffect(() => {
     let s = 0;
     const d = new Date();
@@ -130,7 +110,7 @@ export default function App() {
       const wasDone = dayList.includes(habitId);
       const newList = wasDone ? dayList.filter((id) => id !== habitId) : [...dayList, habitId];
       const studyHabits = habits.filter((h) => h.category === "estudio");
-      if (!wasDone && studyHabits.every((h) => newList.includes(h.id))) {
+      if (!wasDone && studyHabits.length > 0 && studyHabits.every((h) => newList.includes(h.id))) {
         setConfetti(true);
         setTimeout(() => setConfetti(false), 2500);
       }
@@ -162,25 +142,54 @@ export default function App() {
   const saveNote = () => {
     if (!noteInput.trim()) return;
     setNotesByDate((prev) => ({ ...prev, [selectedDate]: noteInput }));
-    alert("✅ Nota guardada");
+    alert("Nota guardada");
   };
 
-  const studyMin   = getStudyMinutes(selectedDate);
-  const studyGoal  = 180;
-  const studyPct   = Math.min((studyMin / studyGoal) * 100, 100);
+  const addSubject = () => {
+    if (!newSubject.trim()) return;
+    setSemesters((prev) => ({
+      ...prev,
+      [semesterView]: { ...prev[semesterView], subjects: [...prev[semesterView].subjects, newSubject.trim()] },
+    }));
+    setNewSubject("");
+  };
 
-  // ── RENDER ───────────────────────────────────────────────────────────────
+  const deleteSubject = (idx) => {
+    setSemesters((prev) => ({
+      ...prev,
+      [semesterView]: { ...prev[semesterView], subjects: prev[semesterView].subjects.filter((_, i) => i !== idx) },
+    }));
+  };
+
+  const saveLabel = (key) => {
+    if (tempLabel[key].trim()) {
+      setSemesters((prev) => ({ ...prev, [key]: { ...prev[key], label: tempLabel[key].trim() } }));
+    }
+    setEditingLabel((prev) => ({ ...prev, [key]: false }));
+  };
+
+  const addGoal = () => {
+    if (!newGoal.trim()) return;
+    setGoals((prev) => [...prev, { id: Date.now(), text: newGoal.trim(), done: false }]);
+    setNewGoal("");
+  };
+
+  const toggleGoal = (id) => setGoals((prev) => prev.map((g) => g.id === id ? { ...g, done: !g.done } : g));
+  const deleteGoal = (id) => setGoals((prev) => prev.filter((g) => g.id !== id));
+
+  const studyMin  = getStudyMinutes(selectedDate);
+  const studyGoal = 180;
+  const studyPct  = Math.min((studyMin / studyGoal) * 100, 100);
 
   return (
     <div style={S.root}>
       {confetti && <ConfettiOverlay />}
 
-      {/* ── HEADER ── */}
       <div style={S.header}>
         <div style={S.headerTop}>
           <div>
-            <div style={S.appTitle}>MediHábitos</div>
-            <div style={S.appSubtitle}>Las Condes, Chile 🇨🇱 · Medicina</div>
+            <div style={S.appTitle}>Pulso</div>
+            <div style={S.appSubtitle}>🩺 Hábitos & Medicina</div>
           </div>
           <div style={S.streakBadge}>
             🔥 <span style={S.streakNum}>{streak}</span>
@@ -193,13 +202,12 @@ export default function App() {
             <span style={S.studyGoalValue}>{studyMin} / {studyGoal} min</span>
           </div>
           <div style={S.progressBar}>
-            <div style={{ ...S.progressFill, width: `${studyPct}%`, background: studyPct >= 100 ? "linear-gradient(90deg,#06D6A0,#4ECDC4)" : "linear-gradient(90deg,#4ECDC4,#2563EB)" }} />
+            <div style={{ ...S.progressFill, width: studyPct + "%", background: studyPct >= 100 ? "linear-gradient(90deg,#06D6A0,#4ECDC4)" : "linear-gradient(90deg,#4ECDC4,#2563EB)" }} />
           </div>
           {studyPct >= 100 && <div style={S.goalReached}>✅ ¡Meta de 3 horas alcanzada!</div>}
         </div>
       </div>
 
-      {/* ── NAV ── */}
       <div style={S.nav}>
         {[{ key: "today", label: "Hoy", icon: "📋" }, { key: "week", label: "Semana", icon: "📅" }, { key: "semester", label: "Ramos", icon: "🎓" }].map((tab) => (
           <button key={tab.key} style={{ ...S.navBtn, ...(view === tab.key ? S.navBtnActive : {}) }} onClick={() => setView(tab.key)}>
@@ -208,13 +216,11 @@ export default function App() {
         ))}
       </div>
 
-      {/* ── TODAY ── */}
       {view === "today" && (
         <div style={S.content}>
           <div style={S.dateLabel}>
             {new Date(selectedDate + "T12:00:00").toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" })}
           </div>
-
           {Object.entries(CATEGORIES).map(([catKey, cat]) => {
             const catHabits = habits.filter((h) => h.category === catKey);
             if (!catHabits.length) return null;
@@ -244,17 +250,21 @@ export default function App() {
               </div>
             );
           })}
-
+          {habits.length === 0 && (
+            <div style={S.emptyState}>
+              <div style={S.emptyIcon}>📋</div>
+              <div style={S.emptyText}>No tienes hábitos aún</div>
+              <div style={S.emptySubtext}>Agrega tu primer hábito abajo 👇</div>
+            </div>
+          )}
           <div style={S.notesSection}>
             <div style={S.categoryLabel}>📝 Notas del día</div>
             <textarea style={S.noteInput} placeholder="¿Qué aprendiste hoy? ¿Cómo te fue?" value={noteInput} onChange={(e) => setNoteInput(e.target.value)} rows={3} />
             <button style={S.saveNoteBtn} onClick={saveNote}>Guardar nota</button>
           </div>
-
           <button style={S.addHabitBtn} onClick={() => setShowAddHabit(!showAddHabit)}>
             {showAddHabit ? "✕ Cancelar" : "+ Agregar hábito"}
           </button>
-
           {showAddHabit && (
             <div style={S.addHabitForm}>
               <input style={S.formInput} placeholder="Nombre del hábito" value={newHabit.label} onChange={(e) => setNewHabit({ ...newHabit, label: e.target.value })} />
@@ -271,7 +281,6 @@ export default function App() {
         </div>
       )}
 
-      {/* ── WEEK ── */}
       {view === "week" && (
         <div style={S.content}>
           <div style={S.weekGrid}>
@@ -290,23 +299,22 @@ export default function App() {
                       <circle cx="20" cy="20" r="16" fill="none"
                         stroke={pct >= 100 ? "#06D6A0" : pct > 50 ? "#4ECDC4" : "#2563EB"}
                         strokeWidth="4"
-                        strokeDasharray={`${(pct / 100) * 100.5} 100.5`}
+                        strokeDasharray={(pct / 100) * 100.5 + " 100.5"}
                         strokeLinecap="round"
                         transform="rotate(-90 20 20)" />
                     </svg>
                     <div style={S.dayPct}>{pct}%</div>
                   </div>
-                  <div style={S.dayStudy}>{sm}′</div>
+                  <div style={S.dayStudy}>{sm}</div>
                 </button>
               );
             })}
           </div>
-
           <div style={S.weekStats}>
             {[
               { num: weekDays.filter((d) => getStudyMinutes(d) >= 180).length, label: "Días con 3h+ estudio" },
-              { num: `${Math.round(weekDays.reduce((s, d) => s + getStudyMinutes(d), 0) / 60)}h`, label: "Total estudio semana" },
-              { num: weekDays.filter((d) => (completed[d] || []).includes(5)).length, label: "Días de gym" },
+              { num: Math.round(weekDays.reduce((s, d) => s + getStudyMinutes(d), 0) / 60) + "h", label: "Total estudio semana" },
+              { num: weekDays.filter((d) => (completed[d] || []).some((id) => { const h = habits.find((hh) => hh.id === id); return h && h.category === "deporte"; })).length, label: "Días de deporte" },
             ].map((s, i) => (
               <div key={i} style={S.statCard}>
                 <div style={S.statNum}>{s.num}</div>
@@ -314,9 +322,9 @@ export default function App() {
               </div>
             ))}
           </div>
-
           <div style={S.matrixSection}>
             <div style={S.categoryLabel}>Matriz semanal</div>
+            {habits.length === 0 && <div style={{ color: "#4a6a82", fontSize: "13px" }}>Agrega hábitos para ver la matriz.</div>}
             {habits.map((habit) => (
               <div key={habit.id} style={S.matrixRow}>
                 <div style={S.matrixLabel}>{habit.icon} {habit.label.slice(0, 16)}</div>
@@ -331,11 +339,10 @@ export default function App() {
         </div>
       )}
 
-      {/* ── SEMESTER ── */}
       {view === "semester" && (
         <div style={S.content}>
           <div style={S.semesterToggle}>
-            {Object.entries(SUBJECTS_BY_SEMESTER).map(([key]) => (
+            {["current", "next"].map((key) => (
               <button key={key} style={{ ...S.semBtn, ...(semesterView === key ? S.semBtnActive : {}) }} onClick={() => setSemesterView(key)}>
                 {key === "current" ? "📌 Actual" : "🚀 Próximo"}
               </button>
@@ -343,34 +350,84 @@ export default function App() {
           </div>
 
           <div style={S.semesterCard}>
-            <div style={S.semesterTitle}>{SUBJECTS_BY_SEMESTER[semesterView].label}</div>
-            {SUBJECTS_BY_SEMESTER[semesterView].subjects.map((subj, i) => (
+            {editingLabel[semesterView] ? (
+              <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
+                <input
+                  style={{ ...S.formInput, marginBottom: 0, flex: 1 }}
+                  value={tempLabel[semesterView]}
+                  onChange={(e) => setTempLabel((p) => ({ ...p, [semesterView]: e.target.value }))}
+                  placeholder="Nombre del semestre"
+                />
+                <button style={S.saveNoteBtn} onClick={() => saveLabel(semesterView)}>✓</button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                <div style={S.semesterTitle}>{semesters[semesterView].label}</div>
+                <button style={S.editBtn} onClick={() => {
+                  setTempLabel((p) => ({ ...p, [semesterView]: semesters[semesterView].label }));
+                  setEditingLabel((p) => ({ ...p, [semesterView]: true }));
+                }}>✏️</button>
+              </div>
+            )}
+            {semesters[semesterView].subjects.length === 0 && (
+              <div style={S.emptySubtext}>Sin ramos aún. Agrega uno abajo 👇</div>
+            )}
+            {semesters[semesterView].subjects.map((subj, i) => (
               <div key={i} style={S.subjRow}>
                 <div style={S.subjDot} />
-                <div style={S.subjLabel}>{subj}</div>
+                <div style={{ ...S.subjLabel, flex: 1 }}>{subj}</div>
+                <button style={S.deleteBtn} onClick={() => deleteSubject(i)}>✕</button>
               </div>
             ))}
+            <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+              <input
+                style={{ ...S.formInput, flex: 1, marginBottom: 0 }}
+                placeholder="Agregar ramo..."
+                value={newSubject}
+                onChange={(e) => setNewSubject(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addSubject()}
+              />
+              <button style={S.saveNoteBtn} onClick={addSubject}>+</button>
+            </div>
           </div>
 
-          <div style={S.usmleCard}>
-            <div style={S.usmleTitle}>🇺🇸 USMLE Step 1</div>
-            <div style={S.usmleText}>Meta: convalidación 2028 · EE.UU.</div>
-            <div style={S.usmleProgressLabel}>
-              Días con práctica esta semana: <strong>{weekDays.filter((d) => (completed[d] || []).includes(4)).length}/7</strong>
+          <div style={S.semesterCard}>
+            <div style={{ marginBottom: "12px" }}>
+              <div style={S.semesterTitle}>🎯 Mis Metas</div>
             </div>
-            <div style={S.progressBar}>
-              <div style={{ ...S.progressFill, width: `${(weekDays.filter((d) => (completed[d] || []).includes(4)).length / 7) * 100}%`, background: "linear-gradient(90deg,#FF6B6B,#FF9A3C)" }} />
+            {goals.length === 0 && (
+              <div style={S.emptySubtext}>Sin metas aún. Agrega una abajo 👇</div>
+            )}
+            {goals.map((goal) => (
+              <div key={goal.id} style={{ ...S.subjRow, opacity: goal.done ? 0.6 : 1 }}>
+                <button
+                  style={{ ...S.checkBtn, width: "24px", height: "24px", fontSize: "12px", flexShrink: 0, background: goal.done ? "#06D6A0" : "transparent", borderColor: "#06D6A0" }}
+                  onClick={() => toggleGoal(goal.id)}
+                >{goal.done ? "✓" : ""}</button>
+                <div style={{ ...S.subjLabel, flex: 1, fontSize: "13px", textDecoration: goal.done ? "line-through" : "none" }}>{goal.text}</div>
+                <button style={S.deleteBtn} onClick={() => deleteGoal(goal.id)}>✕</button>
+              </div>
+            ))}
+            <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+              <input
+                style={{ ...S.formInput, flex: 1, marginBottom: 0 }}
+                placeholder="Agregar meta... (ej: Aprobar USMLE)"
+                value={newGoal}
+                onChange={(e) => setNewGoal(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addGoal()}
+              />
+              <button style={S.saveNoteBtn} onClick={addGoal}>+</button>
             </div>
           </div>
 
           <div style={S.tipsCard}>
             <div style={S.tipsTitle}>💡 Consejos para tu rutina</div>
             {[
-              "Bloquea Instagram/TikTok entre las 8AM–2PM",
+              "Bloquea redes sociales en horario de estudio",
               "Estudia en bloques Pomodoro de 50+10 min",
-              "Usa AnkiDroid para USMLE 15 min/día",
+              "Usa Anki para memorización diaria",
               "Duerme mínimo 7 horas para consolidar memoria",
-              "Gym: 3–4 veces a la semana, 1 hora",
+              "Gym: 3-4 veces a la semana, 1 hora",
             ].map((tip, i) => (
               <div key={i} style={S.tipRow}>
                 <span style={S.tipDot}>→</span>
@@ -383,8 +440,6 @@ export default function App() {
     </div>
   );
 }
-
-// ─── STYLES ──────────────────────────────────────────────────────────────────
 
 const S = {
   root: { fontFamily: "'DM Sans','Segoe UI',sans-serif", background: "#0a1628", color: "#e8f4f8", minHeight: "100vh", maxWidth: "430px", margin: "0 auto", paddingBottom: "40px" },
@@ -416,6 +471,11 @@ const S = {
   habitDuration: { fontSize: "11px", color: "#7a9bb5", marginTop: "2px" },
   checkBtn: { width: "30px", height: "30px", borderRadius: "50%", border: "2px solid", cursor: "pointer", fontSize: "16px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "700", color: "#0a1628", transition: "all 0.15s" },
   deleteBtn: { background: "transparent", border: "none", color: "#3a4f66", cursor: "pointer", fontSize: "12px", padding: "4px" },
+  editBtn: { background: "transparent", border: "none", cursor: "pointer", fontSize: "16px", padding: "2px" },
+  emptyState: { textAlign: "center", padding: "30px 0 10px" },
+  emptyIcon: { fontSize: "36px", marginBottom: "8px" },
+  emptyText: { fontSize: "15px", fontWeight: "700", color: "#7a9bb5" },
+  emptySubtext: { fontSize: "12px", color: "#4a6a82", marginTop: "4px", marginBottom: "4px" },
   notesSection: { marginTop: "16px", marginBottom: "8px" },
   noteInput: { width: "100%", background: "#111e30", border: "1px solid #1e2a3a", borderRadius: "10px", color: "#e8f4f8", padding: "10px 12px", fontSize: "13px", resize: "none", fontFamily: "inherit", boxSizing: "border-box" },
   saveNoteBtn: { marginTop: "8px", background: "#4ECDC4", color: "#0a1628", border: "none", borderRadius: "8px", padding: "8px 18px", fontWeight: "700", fontSize: "13px", cursor: "pointer" },
@@ -445,14 +505,10 @@ const S = {
   semBtn: { flex: 1, background: "#111e30", border: "1px solid #1e2a3a", borderRadius: "10px", color: "#7a9bb5", padding: "10px", fontWeight: "700", fontSize: "12px", cursor: "pointer" },
   semBtnActive: { borderColor: "#4ECDC4", color: "#4ECDC4", background: "#0f2342" },
   semesterCard: { background: "#111e30", borderRadius: "14px", padding: "16px", marginBottom: "14px" },
-  semesterTitle: { fontSize: "12px", color: "#7a9bb5", marginBottom: "12px", fontWeight: "700" },
+  semesterTitle: { fontSize: "13px", color: "#e8f4f8", fontWeight: "700" },
   subjRow: { display: "flex", alignItems: "center", gap: "10px", padding: "8px 0", borderBottom: "1px solid #1e2a3a" },
   subjDot: { width: "8px", height: "8px", borderRadius: "50%", background: "#4ECDC4", flexShrink: 0 },
   subjLabel: { fontSize: "14px", fontWeight: "600" },
-  usmleCard: { background: "linear-gradient(135deg,#1a0f2e,#0f1e30)", border: "1px solid #FF6B6B44", borderRadius: "14px", padding: "16px", marginBottom: "14px" },
-  usmleTitle: { fontSize: "16px", fontWeight: "800", marginBottom: "4px" },
-  usmleText: { fontSize: "12px", color: "#7a9bb5", marginBottom: "12px" },
-  usmleProgressLabel: { fontSize: "12px", color: "#7a9bb5", marginBottom: "6px" },
   tipsCard: { background: "#111e30", borderRadius: "14px", padding: "16px" },
   tipsTitle: { fontSize: "13px", fontWeight: "700", marginBottom: "10px", color: "#FFD93D" },
   tipRow: { display: "flex", gap: "8px", marginBottom: "8px", alignItems: "flex-start" },
